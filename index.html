@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="syztem.css">  <!-- Kage Syztem 1.2: niet aanpassen in deze app -->
+<link rel="stylesheet" href="syztem.css">  <!-- Kage Syztem 1.3: niet aanpassen in deze app -->
 <link rel="stylesheet" href="thema.css">  <!-- Kollectie: kleur = status -->
 </head>
 <body>
@@ -786,18 +786,24 @@ function zoekGameInvoer(q) {
     }
   }, 350);
 }
-/** Cijfer kiezen (Syztem N): hele cijfers en een decimaal, net als bij anime. */
-function cijferRijen(r, act) {
-  const heel = r === '' || r == null ? null : Math.floor(Number(r) + 1e-9), dec = heel == null ? null : Math.round((Number(r) - heel) * 10);
-  const knop = (aan, a, n, tekst, uit) => `<button type="button"${aan ? ' class="gekozen"' : ''} aria-pressed="${aan}" data-act="${a}" data-id="${n}"${uit ? ' disabled' : ''}>${tekst}</button>`;
-  return `<div class="nummers vijf">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => knop(heel === n, act + '-heel', n, n)).join('')}</div>
-    <div class="nummers vijf">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => knop(dec === n, act + '-dec', n, ',' + n, heel == null || heel === 10)).join('')}</div>`;
+/** Cijfer kiezen (Syztem O1): één schuivende keuzepil met 1,0 t/m 10,0; tik = kiezen, gekozen = gevuld.
+    act 'rating' = cijfervenster (meteen opslaan), 'ga' = afrondvenster van games (bij Toevoegen). */
+const cijferVast = n => (n / 10).toFixed(1).replace('.', ',');
+function cijferPil(r, act) {
+  const w = r === '' || r == null ? null : Math.round(Number(r) * 10);
+  let h = '';
+  for (let n = 10; n <= 100; n++) h += `<button type="button"${n === w ? ' class="gekozen"' : ''} aria-pressed="${n === w}" data-act="${act}-cijfer" data-id="${n}">${cijferVast(n)}</button>`;
+  return `<div class="keuzepil in-venster" data-cijferpil role="group" aria-label="Jouw cijfer">${h}</div>`;
 }
-const nieuwCijfer = (oud, soort, n) => {
-  const r = getal(oud), heel = Math.floor(r + 1e-9);
-  if (soort === 'dec') return heel + n / 10;
-  return n === 10 ? 10 : n + (oud === '' || oud == null ? 0 : Math.round((r - heel) * 10)) / 10;
-};
+const cijferKop = r => 'Jouw cijfer' + (r === '' || r == null ? '' : ': ' + cijferTekst(r));
+/** Na het tekenen: dezelfde schuifstand als net, anders het gekozen cijfer (of 7,0) in het midden. */
+function cijferInBeeld(oud) {
+  const p = $('#venster [data-cijferpil]');
+  if (!p) return;
+  if (oud != null) { p.scrollLeft = oud; return; }
+  const g = p.querySelector('.gekozen') || p.querySelector('[data-id="70"]');
+  p.scrollLeft += g.getBoundingClientRect().left - p.getBoundingClientRect().left - (p.clientWidth - g.offsetWidth) / 2;
+}
 /** Afronden: in één venster de afloop, het platform, je cijfer en wat je ervan vond. x leeg = zelf toevoegen. */
 function openGameAfronden(x) {
   const zelf = !x;
@@ -808,12 +814,13 @@ function openGameAfronden(x) {
     ${zelf ? `<label class="lbl"><span>Naam</span><input class="field" id="ga-naam" value="${esc(S.gameQ || '')}" autocomplete="off"></label>
       <label class="lbl"><span>Plaatje (link, mag leeg)</span><input class="field" id="ga-plaatje" type="url" autocomplete="off" placeholder="https://"></label>` : ''}
     <div class="lbl"><span>Afloop</span>${kiesPil('ga-afloop', AFLOPEN, g.status, 'Afloop')}</div>
-    <div class="lbl"><span>Jouw cijfer</span><div id="ga-cijfer">${cijferRijen(g.rating, 'ga')}</div></div>
+    <div class="lbl"><span id="cijfer-tekst">${cijferKop(g.rating)}</span>${cijferPil(g.rating, 'ga')}</div>
     <label class="lbl"><span>Wat vond ik ervan (mag leeg)</span><textarea class="field" id="ga-notitie" rows="3"></textarea></label>
     <h3 class="cat">Platforms</h3>
     <div class="items">${platformRijen(g.platforms, 'ga-pf')}</div>
     <div class="acts"><button type="button" class="btn wide" data-act="game-bewaar">Toevoegen</button></div>`;
   $('#venster .sheet').scrollTop = 0;
+  cijferInBeeld();
   if (zelf) $('#ga-naam').focus();
 }
 function bewaarGame() {
@@ -1273,20 +1280,19 @@ function bewaarZelf() {
   openTitel(id);
   melding(`${naam} toegevoegd.`);
 }
-/* Cijfer: hele cijfers en een decimaal, elke tik slaat meteen op */
+/* Cijfer: schuivende keuzepil, elke tik slaat meteen op */
 function openRating(id) {
   S.ratingVoor = id;
   tekenRating();
 }
 function tekenRating() {
-  const t = titel(S.ratingVoor), r = t.rating === '' || t.rating == null ? null : Number(t.rating);
-  const heel = r == null ? null : Math.floor(r + 1e-9), dec = r == null ? null : Math.round((r - heel) * 10);
-  const knop = (aan, act, n, tekst, uit) => `<button type="button"${aan ? ' class="gekozen"' : ''} aria-pressed="${aan}" data-act="${act}" data-id="${n}"${uit ? ' disabled' : ''}>${tekst}</button>`;
-  const html = `<h4>Jouw cijfer${r == null ? '' : ': ' + cijferTekst(r)}</h4>
-    <div class="nummers vijf">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => knop(heel === n, 'rating-heel', n, n)).join('')}</div>
-    <div class="nummers vijf">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => knop(dec === n && r != null, 'rating-dec', n, ',' + n, r == null || heel === 10)).join('')}</div>
-    <div class="acts"><button type="button" class="btn soft wide" data-act="rating-wis"${r == null ? ' disabled' : ''}>Wis cijfer</button></div>`;
+  const r = titel(S.ratingVoor).rating, leeg = r === '' || r == null;
+  const p = $('#venster').hidden ? null : $('#venster [data-cijferpil]'), oud = p ? p.scrollLeft : null;
+  const html = `<h4 id="cijfer-tekst">${cijferKop(r)}</h4>
+    ${cijferPil(r, 'rating')}
+    <div class="acts"><button type="button" class="btn soft wide" data-act="rating-wis"${leeg ? ' disabled' : ''}>Wis cijfer</button></div>`;
   if ($('#venster').hidden) openSheet(html); else $('#venster-inhoud').innerHTML = html;
+  cijferInBeeld(oud);
 }
 function zetRating(waarde) {
   bewaar('titels', [{ id: S.ratingVoor, rating: waarde }]);
@@ -1360,8 +1366,12 @@ const ACTIES = {
     melding(was ? `Status: ${statusNaam(statusVan(t))}` : `${t.naam} op Gestopt gezet.`, 'Ongedaan maken', () => bewaar('titels', [{ id, status: was ? GESTOPT : '' }]));
   },
   'rating-open': (b, id) => openRating(id),
-  'rating-heel': (b, n) => { const t = titel(S.ratingVoor), r = getal(t.rating); const dec = t.rating === '' ? 0 : Math.round((r - Math.floor(r + 1e-9)) * 10); zetRating(Number(n) === 10 ? 10 : Number(n) + dec / 10); },
-  'rating-dec': (b, n) => { const r = getal(titel(S.ratingVoor).rating); zetRating(Math.floor(r + 1e-9) + Number(n) / 10); },
+  'rating-cijfer': (b, n) => zetRating(Number(n) / 10),
+  'ga-cijfer': (b, n) => {
+    S.nieuwGame.rating = Number(n) / 10;
+    b.parentNode.querySelectorAll('button').forEach(x => { x.classList.toggle('gekozen', x === b); x.setAttribute('aria-pressed', x === b); });
+    $('#cijfer-tekst').textContent = cijferKop(S.nieuwGame.rating);
+  },
   'rating-wis': () => zetRating(''),
   'deel-klap': (b, id) => { const t = S.titelOpen; S.uitklap[t] = openSeizoen(t) === id ? null : id; teken(); },
   'deel-vink': (b, id) => {
@@ -1410,8 +1420,6 @@ const ACTIES = {
   'game-zelf': () => openGameAfronden(null),
   'ga-afloop': (b, id) => { S.nieuwGame.status = id; zetGekozen(b); },
   'ga-pf': (b, p) => { const g = S.nieuwGame; g.platforms = wisselRij(b) ? g.platforms.concat(p) : g.platforms.filter(x => x !== p); },
-  'ga-heel': (b, n) => { S.nieuwGame.rating = nieuwCijfer(S.nieuwGame.rating, 'heel', Number(n)); $('#ga-cijfer').innerHTML = cijferRijen(S.nieuwGame.rating, 'ga'); },
-  'ga-dec': (b, n) => { S.nieuwGame.rating = nieuwCijfer(S.nieuwGame.rating, 'dec', Number(n)); $('#ga-cijfer').innerHTML = cijferRijen(S.nieuwGame.rating, 'ga'); },
   'game-bewaar': bewaarGame,
   'game-filters': () => tekenGameFilters(),
   'game-pf': (b, p) => {
