@@ -200,6 +200,7 @@ const ICONEN = {
   'bladwijzer': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 2.5h10a2 2 0 0 1 2 2V21l-7-4.2L5 21V4.5a2 2 0 0 1 2-2z"/></svg>',
   'vonk': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/><circle cx="19" cy="19" r="2.2"/></svg>',
   'ontkoppel': '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19zM7.4 10.7a1.3 1.3 0 0 0 0 2.6h9.2a1.3 1.3 0 0 0 0-2.6z"/></svg>',
+  'zoeken': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.3 15.3l4.7 4.7"/></svg>',
   'vakjes': '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2.4"/><rect x="13" y="3" width="8" height="8" rx="2.4"/><rect x="3" y="13" width="8" height="8" rx="2.4"/><rect x="13" y="13" width="8" height="8" rx="2.4"/></svg>'
 };
 const ico = (naam, attrs = '') => attrs ? ICONEN[naam].replace('<svg ', `<svg ${attrs} `) : ICONEN[naam];
@@ -376,6 +377,7 @@ function wissel(tab) {
   S.tab = tab;
   S.titelOpen = null;
   S.lijst = null;
+  S.gameZoek = null;
   menuDicht();
   teken();
   $('#scroller').scrollTop = 0;
@@ -685,10 +687,18 @@ function tekenGames() {
   $('#actieknop').hidden = false; $('#actieknop').setAttribute('aria-label', 'Game toevoegen');
   const alle = gameTitels();
   if (!alle.length) { $('#main').innerHTML = `<div class="empty"><strong>Nog geen games</strong>Tik onderin op + om een game toe te voegen die je hebt uitgespeeld of waarmee je bent gestopt.</div>`; return; }
-  const pf = gamePlatforms(), groeperen = gameGroeperen(), filterAan = pf.length > 0 || !groeperen;
-  $('#topextra').innerHTML = `<button type="button" class="round${filterAan ? ' aan' : ''}" data-act="game-filters" aria-label="Platforms en groeperen${filterAan ? ', filter staat aan' : ''}">${ico('schuifjes')}</button>`;
+  const pf = gamePlatforms(), groeperen = gameGroeperen(), filterAan = pf.length > 0 || !groeperen, zoekt = S.gameZoek != null;
+  $('#topextra').innerHTML = `<button type="button" class="round${filterAan ? ' aan' : ''}" data-act="game-filters" aria-label="Platforms en groeperen${filterAan ? ', filter staat aan' : ''}">${ico('schuifjes')}</button>
+    <button type="button" class="round${zoekt ? ' aan' : ''}" data-act="game-zoek" aria-pressed="${zoekt}" aria-label="${zoekt ? 'Zoeken sluiten' : 'Zoek in je games'}">${ico('zoeken')}</button>`;
+  if (zoekt) {
+    // Zoeken (Syztem K4 + O3): het zoekveld staat op de plek van de keuzepil en zoekt in al je games
+    const had = document.activeElement && document.activeElement.id === 'gs-zoek';
+    $('#headerextra').innerHTML = `<div class="add"><span class="zoekveld"><input class="field" type="search" id="gs-zoek" value="${esc(S.gameZoek)}" placeholder="Zoek in je games" autocomplete="off" enterkeyhint="search" aria-label="Zoek in je games"></span></div>`;
+    if (had) $('#gs-zoek').focus();
+    return tekenGameTreffers();
+  }
   const ts = alle.filter(t => !pf.length || platformsVan(t).some(p => pf.includes(p)));
-  if (!ts.length) { $('#main').innerHTML = `<div class="empty"><strong>Geen games op ${pf.length === 1 ? esc(pf[0]) : 'deze platforms'}</strong>Kies rechtsboven andere platforms.<button type="button" class="btn" data-act="game-filter-wis">Alle platforms</button></div>`; return; }
+  if (!ts.length) { $('#main').innerHTML = `<div class="empty"><strong>Geen games op ${pf.length === 1 ? esc(pf[0]) : 'deze platforms'}</strong>Kies rechtsboven andere platforms.<br><button type="button" class="btn" data-act="game-filter-wis">Alle platforms</button></div>`; return; }
   const groep = { alles: ts, finished: ts.filter(t => !isGestopt(t)), [GESTOPT]: ts.filter(isGestopt) };
   const f = groep[S.gameFilter] ? S.gameFilter : 'alles';
   $('#headerextra').innerHTML = `<div class="keuzepil" role="group" aria-label="Filter">${GAME_FILTERS.map(([id, n]) => `<button type="button"${id === f ? ' class="gekozen"' : ''} aria-pressed="${id === f}" data-act="game-filter" data-id="${id}">${n} <span class="n${groep[id].length ? '' : ' leeg'}">${groep[id].length}</span></button>`).join('')}</div>`;
@@ -711,6 +721,26 @@ function tekenGames() {
     h += `<h3 class="cat">${esc(p || 'Zonder platform')}</h3><div class="items">${lijst.filter(t => p ? platformsVan(t).includes(p) : !platformsVan(t).length).sort(opCijfer).map(rij).join('')}</div>`;
   });
   $('#main').innerHTML = h;
+}
+/** Treffers bij zoeken in Games: op naam, hoofdletters en accenten maken niet uit. Treffer vet in de naam (Syztem F). */
+const zoekKern = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function tekenGameTreffers() {
+  const q = zoekKern(S.gameZoek).trim();
+  const naamHtml = n => {
+    const i = q ? zoekKern(n).indexOf(q) : -1;
+    return i < 0 || zoekKern(n).length !== n.length ? esc(n) : esc(n.slice(0, i)) + `<b>${esc(n.slice(i, i + q.length))}</b>` + esc(n.slice(i + q.length));
+  };
+  const ts = gameTitels().filter(t => !q || zoekKern(t.naam).includes(q))
+    .sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  if (!ts.length) {
+    $('#main').innerHTML = `<div class="empty"><strong>Niets gevonden</strong>Zoek op Wikipedia om hem toe te voegen.<br><button type="button" class="btn" data-act="game-wiki">Zoek op Wikipedia</button></div>`;
+    return;
+  }
+  const rij = t => {
+    const meta = [isGestopt(t) ? 'Gestopt' : '', platformsVan(t).join(' · ')].filter(Boolean).join(' · ');
+    return veegTitel(t, `<div class="check met-poster" data-act="titel-open" data-id="${t.id}">${posterHtml(t)}<span><span class="pname">${naamHtml(t.naam)}</span>${meta ? `<span class="pmeta">${esc(meta)}</span>` : ''}</span>${cijferChip(t)}</div>`);
+  };
+  $('#main').innerHTML = `${q ? '' : '<h3 class="cat">Op naam</h3>'}<div class="items">${ts.map(rij).join('')}</div>`;
 }
 /** Filtervenster: groeperen aan/uit (Syztem A4) en platforms aanvinken met het tikrondje (Syztem A, zoals bij de reeks). Elke tik slaat meteen op. */
 function tekenGameFilters() {
@@ -1412,6 +1442,17 @@ const ACTIES = {
   taal: (b, id) => bewaar('instellingen', [{ id: 'taal', waarde: id }]),
   // Games
   'game-filter': (b, id) => { S.gameFilter = id; teken(); },
+  'game-zoek': () => {
+    S.gameZoek = S.gameZoek == null ? '' : null;
+    teken();
+    if (S.gameZoek != null) $('#gs-zoek').focus();
+  },
+  'game-wiki': () => {
+    const q = S.gameZoek || '';
+    openGameZoeken();
+    $('#gm-zoek').value = q;
+    zoekGameInvoer(q);
+  },
   'game-kies': (b, id) => {
     const al = gameMetBron(id);
     if (al) { sluitSheet(); S.titelOpen = al.id; teken(); return melding('Staat al in je lijst.'); }
@@ -1479,7 +1520,7 @@ document.addEventListener('click', e => {
   const f = ACTIES[b.dataset.act];
   if (f) { e.preventDefault(); f(b, b.dataset.id); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'al-zoek') zoekInvoer(e.target.value); if (e.target.id === 'gm-zoek') zoekGameInvoer(e.target.value); });
+document.addEventListener('input', e => { if (e.target.id === 'al-zoek') zoekInvoer(e.target.value); if (e.target.id === 'gm-zoek') zoekGameInvoer(e.target.value); if (e.target.id === 'gs-zoek') { S.gameZoek = e.target.value; tekenGameTreffers(); } });
 document.addEventListener('change', e => {
   const id = e.target.dataset && e.target.dataset.aflInvoer;
   if (!id) return;
@@ -1488,9 +1529,10 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'gf-groep') bewaar('instellingen', [{ id: 'games-groeperen', waarde: e.target.checked ? 'aan' : 'uit' }]); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && (e.target.id === 'al-zoek' || e.target.id === 'gm-zoek')) { e.preventDefault(); e.target.blur(); }
+  if (e.key === 'Enter' && (e.target.id === 'al-zoek' || e.target.id === 'gm-zoek' || e.target.id === 'gs-zoek')) { e.preventDefault(); e.target.blur(); }
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.aflInvoer) e.target.blur();
   if (e.key === 'Escape' && !$('#venster').hidden) sluitSheet();
+  else if (e.key === 'Escape' && e.target.id === 'gs-zoek') { S.gameZoek = null; teken(); }
 });
 
 /* ---------- Vegen naar links (Kage Syztem A5) ---------- */
